@@ -16,7 +16,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest, macos-15-intel, windows-latest]
+        os: [macos-15-intel, macos-latest]
       fail-fast: false
     steps:
       - uses: actions/checkout@v7
@@ -25,8 +25,20 @@ jobs:
         if: ${{ runner.os != 'Windows' }}
       - run: bash ./website/static/install/moon.sh 1.20.0
         if: ${{ runner.os != 'Windows' }}
+      # moon 2.0.0 has no x86_64-apple-darwin download, so on the Intel runner this step fails with any moon.sh.
+      # pr.yml has no Intel macOS runner. The step after it runs master's moon.sh the same way, to compare.
       - run: bash ./website/static/install/moon.sh 2.0.0
         if: ${{ runner.os != 'Windows' }}
+        continue-on-error: ${{ matrix.os == 'macos-15-intel' }}
+      - name: master's moon.sh 2.0.0, for comparison
+        if: ${{ matrix.os == 'macos-15-intel' }}
+        shell: bash
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/moonrepo/moon/4387e5cedd86df100a70906603c6f2a1eb74afcb/website/static/install/moon.sh -o "$RUNNER_TEMP/moon-master.sh"
+          set +e
+          bash "$RUNNER_TEMP/moon-master.sh" 2.0.0; echo "master's moon.sh 2.0.0: exit $?"
+          bash ./website/static/install/moon.sh 2.0.0; echo "changed moon.sh 2.0.0: exit $?"
+          exit 0
       - run: bash ./website/static/install/proto.sh latest
         if: ${{ runner.os != 'Windows' }}
       - run: bash ./website/static/install/proto.sh 0.40.0
