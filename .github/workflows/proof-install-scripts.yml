@@ -41,6 +41,11 @@ jobs:
         if: ${{ runner.os == 'Windows' }}
       - run: pwsh.exe ./website/static/install/proto.ps1 0.40.0
         if: ${{ runner.os == 'Windows' }}
+      - name: Which bash
+        if: ${{ runner.os != 'Windows' }}
+        shell: bash
+        run: |
+          command -v bash; bash --version | head -n 1; /bin/bash --version | head -n 1
       # The two documented ways, complete script
       - name: Piped, complete
         if: ${{ runner.os != 'Windows' }}
@@ -61,6 +66,15 @@ jobs:
           ~/.moon/bin/moon --version
           bash <(cat ./website/static/install/proto.sh) --yes
           ~/.proto/bin/proto --version
+      - name: The system /bin/bash, complete
+        if: ${{ runner.os != 'Windows' }}
+        shell: bash
+        run: |
+          rm -rf ~/.proto ~/.moon
+          cat ./website/static/install/moon.sh | /bin/bash -s -- 1.20.0
+          ~/.moon/bin/moon --version
+          /bin/bash <(cat ./website/static/install/proto.sh) --yes
+          ~/.proto/bin/proto --version
       # Cut short: must fail and must leave nothing behind
       - name: Cut short
         if: ${{ runner.os != 'Windows' }}
@@ -70,13 +84,13 @@ jobs:
           for s in proto moon; do
             f=./website/static/install/$s.sh
             lines=$(wc -l < "$f")
-            for n in 20 60 $((lines - 1)); do
+            for sh in bash /bin/bash; do for n in 20 60 $((lines - 1)); do
               set +e
-              head -n "$n" "$f" | bash -s -- 1.20.0; a=$?
-              bash <(head -n "$n" "$f") 1.20.0; b=$?
+              head -n "$n" "$f" | $sh -s -- 1.20.0; a=$?
+              $sh <(head -n "$n" "$f") 1.20.0; b=$?
               set -e
-              echo "$s.sh, first $n of $lines lines: piped exit $a, process substitution exit $b"
+              echo "$s.sh with $sh, first $n of $lines lines: piped exit $a, process substitution exit $b"
               [ "$a" -ne 0 ] && [ "$b" -ne 0 ]
-            done
+            done; done
           done
           [ ! -e ~/.proto ] && [ ! -e ~/.moon ] && echo "nothing was installed"
