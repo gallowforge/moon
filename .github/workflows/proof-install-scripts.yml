@@ -1,0 +1,82 @@
+# Temporary, fork only. Runs the "Install script check" job of pr.yml (same commands) against the
+# changed scripts, then the same scripts piped and through process substitution, then cut short.
+name: Proof install scripts
+on:
+  push:
+    branches:
+      - proof-install-scripts
+permissions:
+  contents: read
+env:
+  MOON_DEBUG: 'true'
+  PROTO_DEBUG: 'true'
+jobs:
+  installer:
+    name: Install script check
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+      fail-fast: false
+    steps:
+      - uses: actions/checkout@v7
+      # The steps of pr.yml, unchanged
+      - run: bash ./website/static/install/moon.sh latest
+        if: ${{ runner.os != 'Windows' }}
+      - run: bash ./website/static/install/moon.sh 1.20.0
+        if: ${{ runner.os != 'Windows' }}
+      - run: bash ./website/static/install/moon.sh 2.0.0
+        if: ${{ runner.os != 'Windows' }}
+      - run: bash ./website/static/install/proto.sh latest
+        if: ${{ runner.os != 'Windows' }}
+      - run: bash ./website/static/install/proto.sh 0.40.0
+        if: ${{ runner.os != 'Windows' }}
+      - run: pwsh.exe ./website/static/install/moon.ps1 latest
+        if: ${{ runner.os == 'Windows' }}
+      - run: pwsh.exe ./website/static/install/moon.ps1 1.20.0
+        if: ${{ runner.os == 'Windows' }}
+      - run: pwsh.exe ./website/static/install/moon.ps1 2.0.0
+        if: ${{ runner.os == 'Windows' }}
+      - run: pwsh.exe ./website/static/install/proto.ps1
+        if: ${{ runner.os == 'Windows' }}
+      - run: pwsh.exe ./website/static/install/proto.ps1 0.40.0
+        if: ${{ runner.os == 'Windows' }}
+      # The two documented ways, complete script
+      - name: Piped, complete
+        if: ${{ runner.os != 'Windows' }}
+        shell: bash
+        run: |
+          rm -rf ~/.proto ~/.moon
+          cat ./website/static/install/moon.sh | bash
+          cat ./website/static/install/moon.sh | bash -s -- 1.20.0
+          ~/.moon/bin/moon --version
+          cat ./website/static/install/proto.sh | bash -s -- --yes
+          ~/.proto/bin/proto --version
+      - name: Process substitution, complete
+        if: ${{ runner.os != 'Windows' }}
+        shell: bash
+        run: |
+          rm -rf ~/.proto ~/.moon
+          bash <(cat ./website/static/install/moon.sh) 1.20.0
+          ~/.moon/bin/moon --version
+          bash <(cat ./website/static/install/proto.sh) --yes
+          ~/.proto/bin/proto --version
+      # Cut short: must fail and must leave nothing behind
+      - name: Cut short
+        if: ${{ runner.os != 'Windows' }}
+        shell: bash
+        run: |
+          rm -rf ~/.proto ~/.moon
+          for s in proto moon; do
+            f=./website/static/install/$s.sh
+            lines=$(wc -l < "$f")
+            for n in 20 60 $((lines - 1)); do
+              set +e
+              head -n "$n" "$f" | bash -s -- 1.20.0; a=$?
+              bash <(head -n "$n" "$f") 1.20.0; b=$?
+              set -e
+              echo "$s.sh, first $n of $lines lines: piped exit $a, process substitution exit $b"
+              [ "$a" -ne 0 ] && [ "$b" -ne 0 ]
+            done
+          done
+          [ ! -e ~/.proto ] && [ ! -e ~/.moon ] && echo "nothing was installed"
